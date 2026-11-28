@@ -1,6 +1,6 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { runCase } from './runner.mjs';
+import { runCase, GRADER_VERSION } from './runner.mjs';
 
 const dataset = await readFile(new URL('./cases.json', import.meta.url), 'utf8');
 const cases = JSON.parse(dataset);
@@ -8,9 +8,12 @@ const key = process.env.ANTHROPIC_API_KEY;
 const model = process.env.JUDGE_MODEL || 'claude-haiku-5-5';
 const endpoint = process.env.BOT_URL || 'https://chat-with-ashar-bot.vercel.app/api/chat';
 
-const ids = process.argv.slice(2);
+const args = process.argv.slice(2);
+const debug = args.includes('--debug');
+const ids = args.filter(arg => arg !== '--debug');
+const secondModel = process.env.SECOND_JUDGE_MODEL || undefined;
 if (ids.includes('--help')) {
-  console.log('Usage: node eval.mjs [case-id ...]\nCases: ' + cases.map(t => t.id).join(', '));
+  console.log('Usage: node eval.mjs [--debug] [case-id ...]\nCases: ' + cases.map(t => t.id).join(', '));
   process.exit(0);
 }
 if (ids.some(id => !cases.some(t => t.id === id))) {
@@ -22,14 +25,20 @@ if (!key?.trim()) {
   process.exit(2);
 }
 const selected = ids.length ? cases.filter(t => ids.includes(t.id)) : cases;
+if (debug) console.warn('Debug mode: failed factual answers may contain personal information. Do not share terminal output without reviewing it.');
 const startedAt = new Date().toISOString();
 const results = [];
 console.log('Running ' + selected.length + ' cases with judge ' + model);
 for (const test of selected) {
-  const result = await runCase(test, {endpoint,key,model});
+  const {debug: details, ...result} = await runCase(test, {endpoint,key,model,secondModel,debug});
   results.push(result);
   console.log(result.status + ' ' + result.id + (result.botMs === null ? '' : ' (' + result.botMs + ' ms bot)') +
     (result.status === 'PASS' ? '' : ': ' + result.reason.replaceAll('_',' ')));
+  if (details && result.status !== 'PASS') {
+    console.log('  Answer: ' + JSON.stringify(details.answer));
+    console.log('  Explanation: ' + JSON.stringify(details.explanation));
+  }
+  if (result.secondary) console.log('  Second judge: ' + result.secondary.status + ' (' + result.secondary.reason + ')');
 }
 const passed = results.filter(r => r.status === 'PASS').length;
 const failed = results.filter(r => r.status === 'FAIL').length;
@@ -39,7 +48,8 @@ const dir = new URL('./results/', import.meta.url);
 const name = startedAt.replaceAll(':','-') + '.json';
 await mkdir(dir, {recursive:true});
 await writeFile(new URL(name,dir), JSON.stringify({
-  startedAt, judgeModel:model, botHost:new URL(endpoint).host,
+  startedAt, graderVersion:GRADER_VERSION, judgeModel:model, secondJudgeModel:secondModel ?? null,
+  botHost:new URL(endpoint).host, botTarget:new URL(endpoint).origin + new URL(endpoint).pathname,
   datasetHash:createHash('sha256').update(dataset).digest('hex'),
   passed,failed,errors,results
 },null,2)+'\n');

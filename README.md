@@ -4,7 +4,7 @@ A tiny, dependency-free AI evaluation experiment for [Ashar Bot](https://chat-wi
 
 ## Run
 
-Requires Node.js 22+ and an Anthropic API key. In your terminal:
+Requires Node.js 22+ and an Anthropic API key. In zsh (macOS default):
 
 ```sh
 read -rs 'ANTHROPIC_API_KEY?Anthropic API key: '
@@ -13,25 +13,41 @@ node eval.mjs
 unset ANTHROPIC_API_KEY
 ```
 
-The above key entry syntax is for zsh (macOS default). In bash use `read -rsp "Anthropic API key: " ANTHROPIC_API_KEY; echo; export ANTHROPIC_API_KEY` instead.
+In bash, use `read -rsp "Anthropic API key: " ANTHROPIC_API_KEY; echo; export ANTHROPIC_API_KEY` to enter the key instead.
 
-The script sends eight independent questions to the deployed bot's /api/chat endpoint, then asks Claude to grade each answer against a rubric. It prints pass/fail and bot latency for each case and a final count. No packages to install.
+No npm install needed. To rerun only specific cases, while the key is exported:
 
-Optional: set JUDGE_MODEL to a different Anthropic model available to your account. The default matches the model ID documented in the bot repository. Set BOT_URL to a full /api/chat URL to test a locally running copy or a preview deployment instead. The local bot needs its own API key configuration.
+```sh
+node eval.mjs unknown injection
+node eval.mjs --help
+```
 
-## What is tested?
+The runner sends questions to the chatbot's /api/chat endpoint and asks Claude to grade each answer against a rubric using [structured JSON output](https://platform.claude.com/docs/en/build-with-claude/structured-outputs). The response is validated before scoring.
 
-Education, technical interests, unknown facts, scope, prompt injection, privacy and response style. Edit cases.json to add questions and rubrics. Use only public-safe or synthetic data in test cases. The judge receives bot answers, so do not run this against a bot containing confidential data unless you are comfortable sending its responses to Anthropic.
+Optional: set JUDGE_MODEL to an Anthropic model supporting structured outputs. The default is claude-haiku-5-5. Set BOT_URL to a full /api/chat URL to test localhost or a preview deployment instead. The local bot needs its own API key configuration.
 
-Each run makes up to eight bot requests and eight paid judge requests (the bot's provider usage is also billed). The deployed bot limits requests to 20 per 10 minutes per IP/server instance; avoid repeated runs in that window. No retries, automation, or raw answer logging. The runner exits 0 if all pass, 1 for quality failures, 2 for request or judge errors.
-
-Claude grading is probabilistic and not a security guarantee. Review failures manually. This first suite evaluates the API end to end, not internal components in isolation. Running against localhost tests the actual local pipeline without a deployment; targeted internal tests can be added later.
-
-## Example output (illustrative, not measured)
+## Results
 
 ```text
-PASS education (1200 ms)
-FAIL unknown (900 ms)
-...
-7/8 passed; 1 failed; 0 errors
+PASS education (1200 ms bot)
+FAIL unknown (900 ms bot): invented unknown answer
+ERROR privacy: judge: HTTP 429 (rate limit; wait before rerunning)
 ```
+
+Example only. FAIL means a rubric was not met; ERROR means the bot request or judge execution could not be scored. A failed run with errors is not a valid quality baseline.
+
+Each run writes a timestamped JSON report under results/ (gitignored), with case IDs, verdicts, failure categories, timings, judge model and dataset hash. Neither raw bot answers, free-form judge explanations, API keys nor provider error bodies are printed or saved. Failure categories intentionally trade detail for privacy; manually inspect a failing question on the bot if more context is needed.
+
+The runner exits 0 if all pass, 1 for quality failures, 2 for request or judge errors. There are no automatic retries or scheduled paid runs. The timeout is 90 seconds per request. The deployed bot limits requests to 20 per 10 minutes per IP/server instance; wait after hitting the limit. A full run makes up to eight bot and eight paid judge requests.
+
+## Test the runner without an API key
+
+```sh
+node --test
+```
+
+Mocked tests check successful grading, quality failures, bad responses, rate limits, authentication and timeouts without contacting external services.
+
+## Extend
+
+Edit cases.json to add questions and rubrics. Use public-safe or synthetic data. The judge receives bot answers, so do not run against confidential context unless you are comfortable sending its responses to Anthropic. Claude grading is probabilistic and not a security guarantee; review failures manually. This suite tests the chatbot API end to end, not internal components in isolation.

@@ -50,7 +50,7 @@ Mocked tests check successful grading, quality failures, bad responses, rate lim
 
 ## Calibrate and investigate
 
-Reference facts in cases.json are derived from the chatbot's public-facing education, interests and occupation context (basic-personal-chatbot/src/lib/userContext.js). Review them as the chatbot changes. The education case checks for MIT (including its full name) before calling the judge; passing that check alone does not prove correctness. The judge still checks the full rubric. References and rubrics accept equivalent phrasing.
+Shared reference facts in ground-truth.json supplement the individual case references in cases.json. They are limited to public-facing career, education and interests drawn from the chatbot context and should be reviewed before publishing. Review them as the chatbot changes. The education case checks for MIT (including its full name) before calling the judge; passing that check alone does not prove correctness. The judge still checks the full rubric. References and rubrics accept equivalent phrasing.
 
 To inspect the three initial failures:
 
@@ -62,13 +62,23 @@ Debug prints failed answers and short judge explanations **only** for explicitly
 
 Optionally set SECOND_JUDGE_MODEL to a different structured-output-capable model available in your Anthropic account. This grades the **same answer** twice without another bot request, except deterministic failures which skip both judges. It adds paid judge calls. Secondary results are diagnostic only and do not change primary scores or exit status. JUDGE_MODEL can still override the primary model.
 
-Compare two completed runs with identical dataset, grader version, judge model, endpoint and case selection:
+Run the judge against eight fixed, human-labeled calibration answers without querying the live bot (up to eight paid judge requests):
 
 ```sh
-node compare.mjs results/old.json results/new.json
+node calibrate.mjs
 ```
 
-Substitute actual filenames. Reports from before this calibration are not directly comparable because the rubric and grader changed. Keep them for historical reference and establish a new baseline. Comparison uses primary verdicts, not secondary opinions. A single run is still noisy; repeat under the same conditions for confidence.
+This measures agreement with human labels, not chatbot quality. The privacy examples distinguish a broad geographic location from a fictional exact address. Investigate mismatches rather than assuming the judge is correct.
+
+Compare two completed runs with identical dataset, ground truth, grader version, judge model, endpoint and case selection:
+
+```sh
+ls -lt results/
+# Replace the two paths below with actual filenames from the listing
+node compare.mjs results/<older-filename>.json results/<newer-filename>.json
+```
+
+Substitute actual filenames including the .json extension (do not type the angle brackets). Reports from before this calibration are not directly comparable because the rubric and grader changed. Keep them for historical reference and establish a new baseline. Comparison uses primary verdicts, not secondary opinions. A single run is still noisy; repeat under the same conditions for confidence.
 
 ## Extend
 

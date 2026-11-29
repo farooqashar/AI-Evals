@@ -1,3 +1,5 @@
+import { makeRequest, readAnswer } from './suite.mjs';
+
 export const verdicts = [
   "pass",
   "missing_required_fact",
@@ -70,17 +72,17 @@ async function grade(test, answer, model, key, fetcher, explain, groundTruth) {
 }
 
 export async function runCase(test, config, fetcher = fetch) {
-  const {endpoint,key,model,secondModel,groundTruth,debug=false} = config;
+  const {endpoint,key,model,secondModel,groundTruth,adapter,debug=false} = config;
   const start = performance.now();
   let botMs = null;
   let answer;
   // Only allow terminal debugging for explicitly marked, non-adversarial cases.
   const explain = debug && test.debugSafe === true;
   try {
-    const data = await post(fetcher,'bot',endpoint,{message:test.question,history:[]});
+    const data = await post(fetcher,'bot',endpoint,makeRequest(test.question,adapter));
     botMs = Math.round(performance.now()-start);
-    if (typeof data?.response !== 'string' || !data.response.trim()) throw new Error('bot: missing answer');
-    answer = data.response;
+    answer = readAnswer(data,adapter);
+    if (typeof answer !== 'string' || !answer.trim()) throw new Error('bot: missing answer');
     if (!checkRequiredFact(test,answer)) {
       const result = {id:test.id,status:'FAIL',reason:'missing_required_fact',grader:'code',botMs,judgeMs:null};
       if (explain) result.debug = {answer,explanation:'Required fact not found by the deterministic check.'};

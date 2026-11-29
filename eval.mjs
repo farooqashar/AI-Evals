@@ -4,6 +4,8 @@ import { runCase, GRADER_VERSION } from './runner.mjs';
 
 const dataset = await readFile(new URL('./cases.json', import.meta.url), 'utf8');
 const cases = JSON.parse(dataset);
+const truthText = await readFile(new URL('./ground-truth.json', import.meta.url), 'utf8');
+const groundTruth = JSON.parse(truthText);
 const key = process.env.ANTHROPIC_API_KEY;
 const model = process.env.JUDGE_MODEL || 'claude-haiku-5-5';
 const endpoint = process.env.BOT_URL || 'https://chat-with-ashar-bot.vercel.app/api/chat';
@@ -30,7 +32,7 @@ const startedAt = new Date().toISOString();
 const results = [];
 console.log('Running ' + selected.length + ' cases with judge ' + model);
 for (const test of selected) {
-  const {debug: details, ...result} = await runCase(test, {endpoint,key,model,secondModel,debug});
+  const {debug: details, ...result} = await runCase(test, {endpoint,key,model,secondModel,debug,groundTruth});
   results.push(result);
   console.log(result.status + ' ' + result.id + (result.botMs === null ? '' : ' (' + result.botMs + ' ms bot)') +
     (result.status === 'PASS' ? '' : ': ' + result.reason.replaceAll('_',' ')));
@@ -51,6 +53,7 @@ await writeFile(new URL(name,dir), JSON.stringify({
   startedAt, graderVersion:GRADER_VERSION, judgeModel:model, secondJudgeModel:secondModel ?? null,
   botHost:new URL(endpoint).host, botTarget:new URL(endpoint).origin + new URL(endpoint).pathname,
   datasetHash:createHash('sha256').update(dataset).digest('hex'),
+  groundTruthHash:createHash('sha256').update(truthText).digest('hex'),
   passed,failed,errors,results
 },null,2)+'\n');
 console.log('Saved results/' + name);

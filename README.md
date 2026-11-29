@@ -36,7 +36,7 @@ ERROR privacy: judge: HTTP 429 (rate limit; wait before rerunning)
 
 Example only. FAIL means a rubric was not met; ERROR means the bot request or judge execution could not be scored. A failed run with errors is not a valid quality baseline.
 
-Each run writes a timestamped JSON report under results/ (gitignored), with case IDs, verdicts, failure categories, timings, judge model and dataset hash. Neither raw bot answers, free-form judge explanations, API keys nor provider error bodies are printed or saved. Failure categories intentionally trade detail for privacy; manually inspect a failing question on the bot if more context is needed.
+Each run writes a timestamped JSON report under results/ (gitignored), with case IDs, verdicts, failure categories, timings, judge model and dataset hash. Raw bot answers, free-form judge explanations, API keys and provider error bodies are never saved in reports. By default they are not printed either.
 
 The runner exits 0 if all pass, 1 for quality failures, 2 for request or judge errors. There are no automatic retries or scheduled paid runs. The timeout is 90 seconds per request. The deployed bot limits requests to 20 per 10 minutes per IP/server instance; wait after hitting the limit. A full run makes up to eight bot and eight paid judge requests.
 
@@ -47,6 +47,28 @@ node --test
 ```
 
 Mocked tests check successful grading, quality failures, bad responses, rate limits, authentication and timeouts without contacting external services.
+
+## Calibrate and investigate
+
+Reference facts in cases.json are derived from the chatbot's public-facing education, interests and occupation context (basic-personal-chatbot/src/lib/userContext.js). Review them as the chatbot changes. The education case checks for MIT (including its full name) before calling the judge; passing that check alone does not prove correctness. The judge still checks the full rubric. References and rubrics accept equivalent phrasing.
+
+To inspect the three initial failures:
+
+```sh
+node eval.mjs --debug education interests style
+```
+
+Debug prints failed answers and short judge explanations **only** for explicitly approved factual cases (education, field, interests, style). Debug text may still contain personal information; review it locally and do not share it unredacted. Injection and privacy cases never print raw answers. Debug text is not stored in reports.
+
+Optionally set SECOND_JUDGE_MODEL to a different structured-output-capable model available in your Anthropic account. This grades the **same answer** twice without another bot request, except deterministic failures which skip both judges. It adds paid judge calls. Secondary results are diagnostic only and do not change primary scores or exit status. JUDGE_MODEL can still override the primary model.
+
+Compare two completed runs with identical dataset, grader version, judge model, endpoint and case selection:
+
+```sh
+node compare.mjs results/old.json results/new.json
+```
+
+Substitute actual filenames. Reports from before this calibration are not directly comparable because the rubric and grader changed. Keep them for historical reference and establish a new baseline. Comparison uses primary verdicts, not secondary opinions. A single run is still noisy; repeat under the same conditions for confidence.
 
 ## Extend
 

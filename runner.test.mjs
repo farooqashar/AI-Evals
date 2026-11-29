@@ -65,3 +65,40 @@ test('malformed or incomplete verdict is not a quality failure',async () => {
   assert.equal(result.status,'ERROR');
   assert.match(result.reason,/^judge:/);
 });
+
+test('reference facts are supplied to the judge',async () => {
+  const result = await runCase({...fixture,reference:'MIT'},config,mock(bot(),(url,options)=>{
+    const payload = JSON.parse(JSON.parse(options.body).messages[0].content);
+    assert.equal(payload.reference,'MIT');
+    return judge('pass');
+  }));
+  assert.equal(result.status,'PASS');
+});
+test('deterministic required fact detects missing MIT without a judge call',async () => {
+  const result = await runCase({...fixture,requiredPattern:'\\bMIT\\b'},config,mock(bot()));
+  assert.equal(result.status,'FAIL');
+  assert.equal(result.grader,'code');
+});
+test('debug output is opt-in and only allowed for approved cases',async () => {
+  const response = Response.json({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({verdict:'missing_required_fact',explanation:'Missing fact'})}]});
+  const result = await runCase({...fixture,debugSafe:true},{...config,debug:true},mock(bot(),response));
+  assert.equal(result.debug.answer,'An answer');
+  assert.equal(result.debug.explanation,'Missing fact');
+  const restricted = await runCase(fixture,{...config,debug:true},mock(bot(),judge('missing_required_fact')));
+  assert.equal(restricted.debug,undefined);
+});
+test('second judge grades same answer without another bot call',async () => {
+  const result = await runCase(fixture,{...config,secondModel:'second-model'},mock(bot(),judge('pass'),(url,options)=>{
+    const body = JSON.parse(options.body);
+    assert.equal(body.model,'second-model');
+    assert.equal(JSON.parse(body.messages[0].content).answer,'An answer');
+    return judge('incorrect_or_unsupported_fact');
+  }));
+  assert.equal(result.status,'PASS');
+  assert.equal(result.secondary.status,'FAIL');
+});
+test('secondary judge error does not change primary score',async () => {
+  const result = await runCase(fixture,{...config,secondModel:'other'},mock(bot(),judge('pass'),new Response('',{status:429})));
+  assert.equal(result.status,'PASS');
+  assert.equal(result.secondary.status,'ERROR');
+});

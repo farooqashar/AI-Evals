@@ -22,7 +22,7 @@ async function loadReport(path) {
   return run;
 }
 const [oldRun,newRun] = await Promise.all([oldFile,newFile].map(loadReport));
-const fields = ['graderVersion','datasetHash','groundTruthHash','judgeModel','botTarget'];
+const fields = ['graderVersion','datasetHash','groundTruthHash','judgeModel','adapterHash','botTarget'];
 const differences = fields.filter(key => !oldRun[key] || oldRun[key] !== newRun[key]);
 const ids = run => run.results.map(r=>r.id).sort().join(',');
 if (ids(oldRun) !== ids(newRun)) differences.push('case selection');

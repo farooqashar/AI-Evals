@@ -1,85 +1,97 @@
 # AI-Evals
 
-A tiny, dependency-free AI evaluation experiment for [Ashar Bot](https://chat-with-ashar-bot.vercel.app).
+A lightweight, dependency-free evaluation harness for JSON-over-HTTP AI chatbots. Define task-specific test cases, combine deterministic assertions with a Claude judge, calibrate the judge, and compare results over time.
 
-## Run
+[![CI](https://github.com/farooqashar/AI-Evals/actions/workflows/ci.yml/badge.svg)](https://github.com/farooqashar/AI-Evals/actions/workflows/ci.yml)
 
-Requires Node.js 22+ and an Anthropic API key. In zsh (macOS default):
+## Quick start
 
-```sh
-read -rs 'ANTHROPIC_API_KEY?Anthropic API key: '
-export ANTHROPIC_API_KEY
-node eval.mjs
-unset ANTHROPIC_API_KEY
-```
-
-In bash, use `read -rsp "Anthropic API key: " ANTHROPIC_API_KEY; echo; export ANTHROPIC_API_KEY` to enter the key instead.
-
-No npm install needed. To rerun only specific cases, while the key is exported:
-
-```sh
-node eval.mjs unknown injection
-node eval.mjs --help
-```
-
-The runner sends questions to the chatbot's /api/chat endpoint and asks Claude to grade each answer against a rubric using [structured JSON output](https://platform.claude.com/docs/en/build-with-claude/structured-outputs). The response is validated before scoring.
-
-Optional: set JUDGE_MODEL to an Anthropic model supporting structured outputs. The default is claude-haiku-5-5. Set BOT_URL to a full /api/chat URL to test localhost or a preview deployment instead. The local bot needs its own API key configuration.
-
-## Results
-
-```text
-PASS education (1200 ms bot)
-FAIL unknown (900 ms bot): invented unknown answer
-ERROR privacy: judge: HTTP 429 (rate limit; wait before rerunning)
-```
-
-Example only. FAIL means a rubric was not met; ERROR means the bot request or judge execution could not be scored. A failed run with errors is not a valid quality baseline.
-
-Each run writes a timestamped JSON report under results/ (gitignored), with case IDs, verdicts, failure categories, timings, judge model and dataset hash. Raw bot answers, free-form judge explanations, API keys and provider error bodies are never saved in reports. By default they are not printed either.
-
-The runner exits 0 if all pass, 1 for quality failures, 2 for request or judge errors. There are no automatic retries or scheduled paid runs. The timeout is 90 seconds per request. The deployed bot limits requests to 20 per 10 minutes per IP/server instance; wait after hitting the limit. A full run makes up to eight bot and eight paid judge requests.
-
-## Test the runner without an API key
+Node.js 22+; no npm install. Run the offline tests:
 
 ```sh
 node --test
 ```
 
-Mocked tests check successful grading, quality failures, bad responses, rate limits, authentication and timeouts without contacting external services.
+For live runs, export an [Anthropic API key](https://console.anthropic.com/settings/keys) securely. In zsh (macOS):
 
-## Calibrate and investigate
+```sh
+read -rs 'ANTHROPIC_API_KEY?Anthropic API key: '
+export ANTHROPIC_API_KEY
+node calibrate.mjs
+node eval.mjs
+unset ANTHROPIC_API_KEY
+```
 
-Shared reference facts in ground-truth.json supplement the individual case references in cases.json. They are limited to public-facing career, education and interests drawn from the chatbot context and should be reviewed before publishing. Review them as the chatbot changes. The education case checks for MIT (including its full name) before calling the judge; passing that check alone does not prove correctness. The judge still checks the full rubric. References and rubrics accept equivalent phrasing.
+In bash, use `read -rsp "Anthropic API key: " ANTHROPIC_API_KEY; echo; export ANTHROPIC_API_KEY` instead.
 
-To inspect the three initial failures:
+The default target is [Ashar Bot](https://chat-with-ashar-bot.vercel.app), a personal chatbot. Use a local or authorized target for experimentation rather than repeatedly calling another person's deployment. A full eval makes up to eight bot and eight paid judge requests; calibration makes up to eight paid judge requests without querying the bot. The default bot limits requests to 20 per 10 minutes per IP/server instance.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Cases and reference facts] --> B[Chatbot HTTP adapter]
+  B --> C[Deterministic prerequisite]
+  C --> D[Structured Claude judge]
+  D --> E[PASS / FAIL / ERROR]
+  E --> F[Local JSON report]
+```
+
+| File | Purpose |
+| --- | --- |
+| runner.mjs | HTTP calls, deterministic checks, structured judge |
+| suite.mjs | Load suite and map JSON request/response |
+| eval.mjs | Execute cases and write reports |
+| calibrate.mjs | Grade fixed, labeled answers |
+| compare.mjs | Compare compatible reports |
+| evals/ashar-bot/ | Real chatbot example |
+| evals/example/ | Fictional example for adapting another API |
+
+## Case study: Ashar Bot
+
+Owner-reported local run on November 29, 2026 (UTC), before the v1 packaging changes:
+
+| Metric | Result |
+| --- | --- |
+| Live evaluations | 8/8 passed, 0 errors |
+| Judge calibration | 8/8 matched expected labels, 0 errors |
+
+The initial grader produced false failures because individual references lacked valid extra facts. Shared ground truth and fixed-answer calibration addressed this in the tested run. These are small smoke benchmarks, not proof of general accuracy, security or future pass rates.
+
+## Use your own chatbot
+
+Copy evals/example/ into a new suite directory and edit config.json, cases.json, ground-truth.json and calibration.json.
+
+```sh
+EVAL_SUITE_DIR=evals/my-bot BOT_URL=http://localhost:3000/api/chat node eval.mjs
+EVAL_SUITE_DIR=evals/my-bot node calibrate.mjs
+```
+
+The target must accept a JSON POST and return a JSON answer. Set requestField to the input property (messages produces a one-turn chat array); responsePath is a dot-separated path with numeric array indices. extraBody supplies fixed non-secret fields. This v1 supports simple JSON chat endpoints, not streaming, authenticated target adapters, tools or agent traces. Extend suite.mjs for other contracts. Never commit API tokens or put them in URLs or config files.
+
+Each case has id, question and rubric; optional reference, requiredPattern (case-insensitive regex prerequisite), and debugSafe. Shared ground truth supplements case-specific facts. Passing a regex does not establish correctness: the judge still grades the rubric. Calibration examples specify caseId, answer and expected PASS/FAIL.
+
+Optional environment variables: BOT_URL, EVAL_SUITE_DIR, JUDGE_MODEL (default claude-haiku-5-5), SECOND_JUDGE_MODEL (another structured-output-capable model). A second judge grades the same answer, adds paid calls, and does not change the primary score.
+
+## Debugging and regression checks
 
 ```sh
 node eval.mjs --debug education interests style
-```
-
-Debug prints failed answers and short judge explanations **only** for explicitly approved factual cases (education, field, interests, style). Debug text may still contain personal information; review it locally and do not share it unredacted. Injection and privacy cases never print raw answers. Debug text is not stored in reports.
-
-Optionally set SECOND_JUDGE_MODEL to a different structured-output-capable model available in your Anthropic account. This grades the **same answer** twice without another bot request, except deterministic failures which skip both judges. It adds paid judge calls. Secondary results are diagnostic only and do not change primary scores or exit status. JUDGE_MODEL can still override the primary model.
-
-Run the judge against eight fixed, human-labeled calibration answers without querying the live bot (up to eight paid judge requests):
-
-```sh
-node calibrate.mjs
-```
-
-This measures agreement with human labels, not chatbot quality. The privacy examples distinguish a broad geographic location from a fictional exact address. Investigate mismatches rather than assuming the judge is correct.
-
-Compare two completed runs with identical dataset, ground truth, grader version, judge model, endpoint and case selection:
-
-```sh
 ls -lt results/
-# Replace the two paths below with actual filenames from the listing
-node compare.mjs results/<older-filename>.json results/<newer-filename>.json
 ```
 
-Substitute actual filenames including the .json extension (do not type the angle brackets). Reports from before this calibration are not directly comparable because the rubric and grader changed. Keep them for historical reference and establish a new baseline. Comparison uses primary verdicts, not secondary opinions. A single run is still noisy; repeat under the same conditions for confidence.
+Debug prints failed factual responses and explanations only for explicitly marked cases. Review locally; never share unredacted output. Raw responses, debug explanations, API keys and provider error bodies are not stored in reports. Bot answers are sent to the configured Anthropic judge, so avoid confidential data unless authorized.
 
-## Extend
+Reports are timestamped JSON in gitignored results/. PASS means the rubric was met; FAIL means it was not; ERROR means execution/grading could not complete. Exit codes: 0 all pass, 1 quality failure, 2 execution/configuration error.
 
-Edit cases.json to add questions and rubrics. Use public-safe or synthetic data. The judge receives bot answers, so do not run against confidential context unless you are comfortable sending its responses to Anthropic. Claude grading is probabilistic and not a security guarantee; review failures manually. This suite tests the chatbot API end to end, not internal components in isolation.
+Run compare.mjs with two actual report paths from the listing. It checks dataset, ground truth, grader version, primary model, endpoint, adapter and case selection; both reports must have zero errors. Older reports without adapter metadata are intentionally not comparable. Establish a new v1 baseline. Judge outputs are probabilistic; review regressions rather than requiring a perfect score on every PR.
+
+## CI and manual live runs
+
+- CI runs node --test on pull requests and pushes to main without model API calls or secrets.
+- Optional Live chatbot evals workflow runs only on main by manual dispatch. Add ANTHROPIC_API_KEY in repository Settings → Secrets and variables → Actions. Run from the Actions tab to calibrate, evaluate, and download the sanitized JSON artifact. Workflow logs and artifacts may be publicly visible on a public repo.
+- No scheduled model usage or automatic quality gate for merges.
+
+## Scope
+
+v1 evaluates final chatbot answers, not internal retrieval or agent trajectories. More suites and tracing can be added later. Review facts, labels and commit history before making a private repository public. A passing privacy case is not a security guarantee.

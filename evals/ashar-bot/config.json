@@ -1,0 +1,8 @@
+{
+  "endpoint": "https://chat-with-ashar-bot.vercel.app/api/chat",
+  "requestField": "message",
+  "responsePath": "response",
+  "extraBody": {
+    "history": []
+  }
+}

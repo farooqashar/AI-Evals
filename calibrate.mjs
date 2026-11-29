@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { runCase } from './runner.mjs';
-const read = async name => JSON.parse(await readFile(new URL(name,import.meta.url),'utf8'));
-const [cases,groundTruth,fixtures] = await Promise.all(['cases.json','ground-truth.json','calibration.json'].map(read));
+import { loadSuite } from './suite.mjs';
+import { resolve } from 'node:path';
+const {dir,cases,groundTruth} = await loadSuite();
+const fixtures=JSON.parse(await readFile(resolve(dir,'calibration.json'),'utf8'));
 const key = process.env.ANTHROPIC_API_KEY;
 const model = process.env.JUDGE_MODEL || 'claude-haiku-5-5';
 if (!key?.trim()) { console.error('Set ANTHROPIC_API_KEY before calibration.'); process.exit(2); }

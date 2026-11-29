@@ -1,14 +1,11 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { runCase, GRADER_VERSION } from './runner.mjs';
+import { loadSuite } from './suite.mjs';
 
-const dataset = await readFile(new URL('./cases.json', import.meta.url), 'utf8');
-const cases = JSON.parse(dataset);
-const truthText = await readFile(new URL('./ground-truth.json', import.meta.url), 'utf8');
-const groundTruth = JSON.parse(truthText);
+const {cases,groundTruth,dataset,truthText,adapter,endpoint} = await loadSuite();
 const key = process.env.ANTHROPIC_API_KEY;
 const model = process.env.JUDGE_MODEL || 'claude-haiku-5-5';
-const endpoint = process.env.BOT_URL || 'https://chat-with-ashar-bot.vercel.app/api/chat';
 
 const args = process.argv.slice(2);
 const debug = args.includes('--debug');
@@ -26,13 +23,17 @@ if (!key?.trim()) {
   console.error('Set ANTHROPIC_API_KEY before running the eval.');
   process.exit(2);
 }
+try {
+  const url=new URL(endpoint);
+  if (!['http:','https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+} catch { console.error('Set BOT_URL to a valid HTTP(S) endpoint without embedded credentials.'); process.exit(2); }
 const selected = ids.length ? cases.filter(t => ids.includes(t.id)) : cases;
 if (debug) console.warn('Debug mode: failed factual answers may contain personal information. Do not share terminal output without reviewing it.');
 const startedAt = new Date().toISOString();
 const results = [];
 console.log('Running ' + selected.length + ' cases with judge ' + model);
 for (const test of selected) {
-  const {debug: details, ...result} = await runCase(test, {endpoint,key,model,secondModel,debug,groundTruth});
+  const {debug: details, ...result} = await runCase(test, {endpoint,key,model,secondModel,debug,groundTruth,adapter});
   results.push(result);
   console.log(result.status + ' ' + result.id + (result.botMs === null ? '' : ' (' + result.botMs + ' ms bot)') +
     (result.status === 'PASS' ? '' : ': ' + result.reason.replaceAll('_',' ')));
@@ -54,6 +55,7 @@ await writeFile(new URL(name,dir), JSON.stringify({
   botHost:new URL(endpoint).host, botTarget:new URL(endpoint).origin + new URL(endpoint).pathname,
   datasetHash:createHash('sha256').update(dataset).digest('hex'),
   groundTruthHash:createHash('sha256').update(truthText).digest('hex'),
+  adapterHash:createHash('sha256').update(JSON.stringify(adapter)).digest('hex'),
   passed,failed,errors,results
 },null,2)+'\n');
 console.log('Saved results/' + name);

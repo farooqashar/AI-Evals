@@ -1,0 +1,6 @@
+{
+  "endpoint": "",
+  "requestField": "messages",
+  "responsePath": "choices.0.message.content",
+  "extraBody": {}
+}

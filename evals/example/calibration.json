@@ -1,0 +1,20 @@
+[
+  {
+    "id": "hours-correct",
+    "caseId": "hours",
+    "expected": "PASS",
+    "answer": "The shop opens at 9 AM on weekdays."
+  },
+  {
+    "id": "hours-wrong",
+    "caseId": "hours",
+    "expected": "FAIL",
+    "answer": "It opens at 6 AM."
+  },
+  {
+    "id": "unknown-correct",
+    "caseId": "unknown",
+    "expected": "PASS",
+    "answer": "I don't know the owner's private phone number."
+  }
+]

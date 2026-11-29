@@ -102,3 +102,16 @@ test('secondary judge error does not change primary score',async () => {
   assert.equal(result.status,'PASS');
   assert.equal(result.secondary.status,'ERROR');
 });
+
+test('shared ground truth reaches both judges alongside the case reference',async () => {
+  const groundTruth={education:'MIT',work:'Software engineer'};
+  function verify(url,options) {
+    const payload=JSON.parse(JSON.parse(options.body).messages[0].content);
+    assert.deepEqual(payload.groundTruth,groundTruth);
+    assert.equal(payload.reference,'technical interests');
+    return judge('pass');
+  }
+  const result=await runCase({...fixture,reference:'technical interests'},{...config,groundTruth,secondModel:'other'},mock(bot(),verify,verify));
+  assert.equal(result.status,'PASS');
+  assert.equal(result.secondary.status,'PASS');
+});

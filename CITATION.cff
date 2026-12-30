@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+type: software
+title: AI-Evals
+abstract: >-
+  A lightweight, dependency-free evaluation harness for JSON-over-HTTP AI
+  chatbots, with deterministic assertions, a calibrated Claude judge and
+  regression comparisons.
+authors:
+  - family-names: Farooq
+    given-names: Ashar
+repository-code: https://github.com/farooqashar/AI-Evals
+keywords:
+  - evals
+  - llm
+  - llm-as-a-judge
